@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teclado Virtual Interativo Squishy</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        /* Estilos CSS personalizados para efeitos visuais */
+        :root {
+            --key-width: 70px;
+            --key-height: 70px;
+            --key-spacing: 10px;
+            --key-border-radius: 16px;
+            --primary-color: #6366f1;
+            --secondary-color: #8b5cf6;
+            --accent-color: #ec4899;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #f1f5f9;
+            overflow-x: hidden;
+        }
+        
+        /* Estilos específicos para as teclas */
+        .keyboard-container {
+            perspective: 1000px;
+            margin: 2rem 0;
+        }
+        
+        .key {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 1.25rem;
+            border-radius: var(--key-border-radius);
+            cursor: pointer;
+            transition: all 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            box-shadow: 
+                0 4px 6px -1px rgba(0, 0, 0, 0.3),
+                0 2px 4px -1px rgba(0, 0, 0, 0.2),
+                inset 0 1px 2px rgba(255, 255, 255, 0.1);
+            background: linear-gradient(145deg, #475569, #334155);
+            color: #e2e8f0;
+            transform-style: preserve-3d;
+        }
+        
+        .key:active, .key.pressed {
+            transform: translateY(8px) scale(0.92);
+            box-shadow: 
+                0 2px 4px -1px rgba(0, 0, 0, 0.3),
+                0 1px 2px -1px rgba(0, 0, 0, 0.2),
+                inset 0 1px 3px rgba(0, 0, 0, 0.4);
+            background: linear-gradient(145deg, #4c5c7a, #3a4860);
+            color: #f8fafc;
+        }
+        
+        .key:hover:not(.pressed) {
+            transform: translateY(-2px);
+            box-shadow: 
+                0 8px 12px -1px rgba(0, 0, 0, 0.4),
+                0 4px 6px -1px rgba(0, 0, 0, 0.3),
+                inset 0 1px 2px rgba(255, 255, 255, 0.15);
+        }
+        
+        .key.special {
+            background: linear-gradient(145deg, #5b21b6, #7c3aed);
+            color: #ede9fe;
+        }
+        
+        .key.special:active, .key.special.pressed {
+            background: linear-gradient(145deg, #6d28d9, #8b5cf6);
+        }
+        
+        .key.space {
+            background: linear-gradient(145deg, #7c3aed, #a78bfa);
+            color: #f5f3ff;
+        }
+        
+        .key.space:active, .key.space.pressed {
+            background: linear-gradient(145deg, #8b5cf6, #c4b5fd);
+        }
+        
+        /* Efeito de brilho para feedback visual */
+        .key::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            border-radius: var(--key-border-radius);
+            background: radial-gradient(circle at center, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            z-index: 1;
+            pointer-events: none;
+        }
+        
+        .key.pressed::after {
+            opacity: 1;
+        }
+        
+        /* Canvas Three.js para efeitos 3D sutis */
+        #three-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -1;
+            opacity: 0.6;
+        }
+        
+        /* Ajustes para responsividade */
+        @media (max-width: 1024px) {
+            :root {
+                --key-width: 60px;
+                --key-height: 60px;
+                --key-spacing: 8px;
+                --key-border-radius: 14px;
+            }
+            
+            .key {
+                font-size: 1.1rem;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            :root {
+                --key-width: 50px;
+                --key-height: 50px;
+                --key-spacing: 6px;
+                --key-border-radius: 12px;
+            }
+            
+            .key {
+                font-size: 1rem;
+            }
+            
+            .keyboard-row {
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            :root {
+                --key-width: 44px;
+                --key-height: 44px;
+                --key-spacing: 5px;
+                --key-border-radius: 10px;
+            }
+            
+            .key {
+                font-size: 0.9rem;
+                font-weight: 500;
+            }
+        }
+        
+        /* Indicador de tecla pressionada */
+        .key-indicator {
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #10b981, #34d399);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: bold;
+            color: #064e3b;
+            opacity: 0;
+            transform: scale(0);
+            transition: all 0.3s ease;
+            z-index: 2;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .key.pressed .key-indicator {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        /* Estilos para iframe */
+        iframe {
+            border: 2px solid #475569;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <!-- Canvas para Three.js -->
+    <canvas id="three-canvas"></canvas>
+    
+    <!-- Cabeçalho -->
+    <header class="w-full max-w-6xl text-center mb-8">
+        <h1 class="text-3xl md:text-4xl font-bold bg-gradient-to-r from-indigo-400 to-purple-500 bg-clip-text text-transparent mb-2">
+            Teclado Virtual Squishy
+        </h1>
+        <p class="text-slate-300 text-lg mb-4">
+            Teclado interativo com efeitos visuais e sonoros em tempo real
+        </p>
+        <div class="flex flex-wrap justify-center items-center gap-4 text-sm text-slate-400">
+            <div class="flex items-center gap-2">
+                <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                <span>Clique nas teclas ou use seu teclado físico</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="w-3 h-3 rounded-full bg-purple-500"></div>
+                <span>Som gerado em tempo real com Web Audio API</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="w-3 h-3 rounded-full bg-pink-500"></div>
+                <span>Efeitos 3D sutis com Three.js</span>
+            </div>
+        </div>
+    </header>
+    
+    <!-- Container principal do teclado -->
+    <main class="keyboard-container w-full max-w-6xl">
+        <!-- Display de saída de texto -->
+        <div class="mb-8 bg-slate-800/50 backdrop-blur-sm rounded-2xl p-4 md:p-6 border border-slate-700/50">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-xl font-semibold text-slate-300">Texto Digitado</h2>
+                <button id="clear-text" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 transition-colors">
+                    Limpar
+                </button>
+            </div>
+            <div id="text-output" class="min-h-[80px] bg-slate-900/70 rounded-xl p-4 text-slate-200 text-lg break-words overflow-y-auto">
+                <span class="text-slate-500">Pressione as teclas para começar a digitar...</span>
+            </div>
+        </div>
+        
+        <!-- Teclado -->
+        <div class="bg-slate-800/40 backdrop-blur-sm rounded-3xl p-6 md:p-8 border border-slate-700/30 shadow-2xl">
+            <!-- Linha 1: Números -->
+            <div class="keyboard-row flex justify-center gap-2 mb-3">
+                <div class="key special" data-key="Backspace" style="width: calc(var(--key-width) * 1.5); height: var(--key-height);">
+                    <span>Backspace</span>
+                    <div class="key-indicator">⌫</div>
+                </div>
+                
+                <div class="key" data-key="1" style="width: var(--key-width); height: var(--key-height);">
+                    <span>1</span>
+                    <div class="key-indicator">1</div>
+                </div>
+                <div class="key" data-key="2" style="width: var(--key-width); height: var(--key-height);">
+                    <span>2</span>
+                    <div class="key-indicator">2</div>
+                </div>
+                <div class="key" data-key="3" style="width: var(--key-width); height: var(--key-height);">
+                    <span>3</span>
+                    <div class="key-indicator">3</div>
+                </div>
+                <div class="key" data-key="4" style="width: var(--key-width); height: var(--key-height);">
+                    <span>4</span>
+                    <div class="key-indicator">4</div>
+                </div>
+                <div class="key" data-key="5" style="width: var(--key-width); height: var(--key-height);">
+                    <span>5</span>
+                    <div class="key-indicator">5</div>
+                </div>
+                <div class="key" data-key="6" style="width: var(--key-width); height: var(--key-height);">
+                    <span>6</span>
+                    <div class="key-indicator">6</div>
+                </div>
+                <div class="key" data-key="7" style="width: var(--key-width); height: var(--key-height);">
+                    <span>7</span>
+                    <div class="key-indicator">7</div>
+                </div>
+                <div class="key" data-key="8" style="width: var(--key-width); height: var(--key-height);">
+                    <span>8</span>
+                    <div class="key-indicator">8</div>
+                </div>
+                <div class="key" data-key="9" style="width: var(--key-width); height: var(--key-height);">
+                    <span>9</span>
+                    <div class="key-indicator">9</div>
+                </div>
+                <div class="key" data-key="0" style="width: var(--key-width); height: var(--key-height);">
+                    <span>0</span>
+                    <div class="key-indicator">0</div>
+                </div>
+                
+                <div class="key special" data-key="Enter" style="width: calc(var(--key-width) * 1.5); height: var(--key-height);">
+                    <span>Enter</span>
+                    <div class="key-indicator">↵</div>
+                </div>
+            </div>
+            
+            <!-- Linha 2: QWERTYUIOP -->
+            <div class="keyboard-row flex justify-center gap-2 mb-3">
+                <div class="key" data-key="Q" style="width: var(--key-width); height: var(--key-height);">
+                    <span>Q</span>
+                    <div class="key-indicator">Q</div>
+                </div>
+                <div class="key" data-key="W" style="width: var(--key-width); height: var(--key-height);">
+                    <span>W</span>
+                    <div class="key-indicator">W</div>
+                </div>
+                <div class="key" data-key="E" style="width: var(--key-width); height: var(--key-height);">
+                    <span>E</span>
+                    <div class="key-indicator">E</div>
+                </div>
+                <div class="key" data-key="R" style="width: var(--key-width); height: var(--key-height);">
+                    <span>R</span>
+                    <div class="key-indicator">R</div>
+                </div>
+                <div class="key" data-key="T" style="width: var(--key-width); height: var(--key-height);">
+                    <span>T</span>
+                    <div class="key-indicator">T</div>
+                </div>
+                <div class="key" data-key="Y" style="width: var(--key-width); height: var(--key-height);">
+                    <span>Y</span>
+                    <div class="key-indicator">Y</div>
+                </div>
+                <div class="key" data-key="U" style="width: var(--key-width); height: var(--key-height);">
+                    <span>U</span>
+                    <div class="key-indicator">U</div>
+                </div>
+                <div class="key" data-key="I" style="width: var(--key-width); height: var(--key-height);">
+                    <span>I</span>
+                    <div class="key-indicator">I</div>
+                </div>
+                <div class="key" data-key="O" style="width: var(--key-width); height: var(--key-height);">
+                    <span>O</span>
+                    <div class="key-indicator">O</div>
+                </div>
+                <div class="key" data-key="P" style="width: var(--key-width); height: var(--key-height);">
+                    <span>P</span>
+                    <div class="key-indicator">P</div>
+                </div>
+            </div>
+            
+            <!-- Linha 3: ASDFGHJKL -->
+            <div class="keyboard-row flex justify-center gap-2 mb-3">
+                <div class="key" data-key="A" style="width: var(--key-width); height: var(--key-height);">
+                    <span>A</span>
+                    <div class="key-indicator">A</div>
+                </div>
+                <div class="key" data-key="S" style="width: var(--key-width); height: var(--key-height);">
+                    <span>S</span>
+                    <div class="key-indicator">S</div>
+                </div>
+                <div class="key" data-key="D" style="width: var(--key-width); height: var(--key-height);">
+                    <span>D</span>
+                    <div class="key-indicator">D</div>
+                </div>
+                <div class="key" data-key="F" style="width: var(--key-width); height: var(--key-height);">
+                    <span>F</span>
+                    <div class="key-indicator">F</div>
+                </div>
+                <div class="key" data-key="G" style="width: var(--key-width); height: var(--key-height);">
+                    <span>G</span>
+                    <div class="key-indicator">G</div>
+                </div>
+                <div class="key" data-key="H" style="width: var(--key-width); height: var(--key-height);">
+                    <span>H</span>
+                    <div class="key-indicator">H</div>
+                </div>
+                <div class="key" data-key="J" style="width: var(--key-width); height: var(--key-height);">
+                    <span>J</span>
+                    <div class="key-indicator">J</div>
+                </div>
+                <div class="key" data-key="K" style="width: var(--key-width); height: var(--key-height);">
+                    <span>K</span>
+                    <div class="key-indicator">K</div>
+                </div>
+                <div class="key" data-key="L" style="width: var(--key-width); height: var(--key-height);">
+                    <span>L</span>
+                    <div class="key-indicator">L</div>
+                </div>
+            </div>
+            
+            <!-- Linha 4: ZXCVBNM -->
+            <div class="keyboard-row flex justify-center gap-2 mb-3">
+                <div class="key" data-key="Z" style="width: var(--key-width); height: var(--key-height);">
+                    <span>Z</span>
+                    <div class="key-indicator">Z</div>
+                </div>
+                <div class="key" data-key="X" style="width: var(--key-width); height: var(--key-height);">
+                    <span>X</span>
+                    <div class="key-indicator">X</div>
+                </div>
+                <div class="key" data-key="C" style="width: var(--key-width); height: var(--key-height);">
+                    <span>C</span>
+                    <div class="key-indicator">C</div>
+                </div>
+                <div class="key" data-key="V" style="width: var(--key-width); height: var(--key-height);">
+                    <span>V</span>
+                    <div class="key-indicator">V</div>
+                </div>
+                <div class="key" data-key="B" style="width: var(--key-width); height: var(--key-height);">
+                    <span>B</span>
+                    <div class="key-indicator">B</div>
+                </div>
+                <div class="key" data-key="N" style="width: var(--key-width); height: var(--key-height);">
+                    <span>N</span>
+                    <div class="key-indicator">N</div>
+                </div>
+                <div class="key" data-key="M" style="width: var(--key-width); height: var(--key-height);">
+                    <span>M</span>
+                    <div class="key-indicator">M</div>
+                </div>
+            </div>
+            
+            <!-- Linha 5: Espaço -->
+            <div class="keyboard-row flex justify-center gap-2">
+                <div class="key space" data-key=" " style="width: calc(var(--key-width) * 8); height: calc(var(--key-height) * 0.8);">
+                    <span>Espaço</span>
+                    <div class="key-indicator">␣</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Controles -->
+        <div class="mt-8 flex flex-wrap justify-center items-center gap-4">
+            <div class="flex items-center gap-2 bg-slate-800/50 backdrop-blur-sm rounded-xl p-3 border border-slate-700/30">
+                <span class="text-slate-300">Volume:</span>
+                <input type="range" id="volume-slider" min="0" max="100" value="60" class="w-32 accent-purple-500">
+                <span id="volume-value" class="text-slate-300 w-10">60%</span>
+            </div>
+            
+            <button id="sound-toggle" class="bg-purple-600 hover:bg-purple-500 text-white px-4 py-3 rounded-xl transition-colors">
+                🔊 Som Ligado
+            </button>
+            
+            <button id="vibration-toggle" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-3 rounded-xl transition-colors">
+                📳 Vibração Ligada
+            </button>
+        </div>
+    </main>
+    
+    <!-- Seção de embed para iframe -->
+    <section class="w-full max-w-6xl mt-12">
+        <div class="bg-slate-800/40 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/30">
+            <h2 class="text-xl font-semibold text-slate-300 mb-4">Incorporar este teclado em seu site</h2>
+            <p class="text-slate-400 mb-4">Copie o código abaixo para incorporar este teclado virtual em qualquer página web:</p>
+            <div class="bg-slate-900 rounded-lg p-4 overflow-x-auto">
+                <pre class="text-slate-300 text-sm"><code>&lt;iframe
+    src="https://seudominio.com/teclado-virtual-squishy.html"
+    width="100%"
+    height="500"
+    frameborder="0"
+    allow="keyboard; autoplay; fullscreen"
+    style="border-radius: 12px;"
+&gt;&lt;/iframe&gt;</code></pre>
+            </div>
+    </section>
+    
+    <!-- Rodapé -->
+    <footer class="w-full max-w-6xl mt-8 text-center text-slate-500 text-sm">
+        <p>Teclado Virtual Interativo com efeitos Squishy, Three.js e Web Audio API</p>
+        <p class="mt-2">Use seu teclado físico ou clique nas teclas para experimentar</p>
+    </footer>
+
+    <!-- JavaScript -->
+    <script>
+        // Configuração inicial
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('Teclado Virtual Squishy carregado!');
+            
+            // Inicializar áudio - respeitar política de autoplay
+            let audioContext = null;
+            let audioEnabled = false;
+            let volume = 0.6; // Volume padrão (60%)
+            let soundEnabled = true;
+            let vibrationEnabled = true;
+            
+            // Inicializar Three.js
+            initThreeJS();
+            
+            // Elementos DOM
+            const keys = document.querySelectorAll('.key');
+            const textOutput = document.getElementById('text-output');
+            const clearTextButton = document.getElementById('clear-text');
+            const volumeSlider = document.getElementById('volume-slider');
+            const volumeValue = document.getElementById('volume-value');
+            const soundToggle = document.getElementById('sound-toggle');
+            const vibrationToggle = document.getElementById('vibration-toggle');
+            
+            // Mapeamento de teclas especiais para display
+            const specialKeyDisplay = {
+                ' ': 'Espaço',
+                'Enter': 'Enter',
+                'Backspace': 'Backspace'
+            };
+            
+            // Estado das teclas pressionadas
+            const pressedKeys = new Set();
+            
+            // Configurar evento para habilitar áudio após interação do usuário
+            const enableAudio = () => {
+                if (!audioEnabled) {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    audioEnabled = true;
+                    console.log('Áudio habilitado!');
+                    
+                    // Reproduzir um som de inicialização silencioso
+                    playKeySound(300, 0.05);
+                }
+            };
+            
+            // Adicionar listeners de interação para habilitar áudio
+            document.addEventListener('click', enableAudio);
+            document.addEventListener('keydown', enableAudio);
+            document.addEventListener('touchstart', enableAudio);
+            
+            // Função para gerar som de tecla
+            function playKeySound(frequency = 300, customVolume = null) {
+                if (!audioEnabled || !soundEnabled) return;
+                
+                try {
+                    const vol = customVolume !== null ? customVolume : volume;
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    
+                    // Configurar o som
+                    oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+                    oscillator.type = 'sine';
+                    
+                    // Envelope do som (attack e decay curtos)
+                    gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+                    gainNode.gain.linearRampToValueAtTime(vol * 0.15, audioContext.currentTime + 0.01);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.1);
+                    
+                    // Reproduzir e parar
+                    oscillator.start();
+                    oscillator.stop(audioContext.currentTime + 0.1);
+                    
+                    // Vibrar se estiver habilitado (apenas em dispositivos compatíveis)
+                    if (vibrationEnabled && navigator.vibrate) {
+                        navigator.vibrate(10);
+                    }
+                } catch (error) {
+                    console.warn('Erro ao reproduzir som:', error);
+                }
+            }
+            
+            // Função para pressionar uma tecla visualmente
+            function pressKey(keyElement, key) {
+                if (!keyElement) return;
+                
+                // Adicionar classe de pressionado
+                keyElement.classList.add('pressed');
+                pressedKeys.add(key);
+                
+                // Gerar som com frequência baseada na tecla
+                let frequency = 300;
+                if (key >= 'A' && key <= 'Z') {
+                    // Mapear letras para frequências diferentes
+                    frequency = 200 + (key.charCodeAt(0) - 65) * 12;
+                } else if (key >= '0' && key <= '9') {
+                    frequency = 400 + parseInt(key) * 15;
+                } else if (key === ' ') {
+                    frequency = 150;
+                } else if (key === 'Enter' || key === 'Backspace') {
+                    frequency = 180;
+                }
+                
+                playKeySound(frequency);
+            }
+            
+            // Função para liberar uma tecla visualmente
+            function releaseKey(keyElement, key) {
+                if (!keyElement) return;
+                
+                // Remover classe de pressionado
+                keyElement.classList.remove('pressed');
+                pressedKeys.delete(key);
+            }
+            
+            // Função para encontrar elemento da tecla por key code
+            function getKeyElement(key) {
+                // Mapear algumas teclas especiais
+                let keyToFind = key.toUpperCase();
+                
+                // Para espaço, tratar de forma especial
+                if (key === ' ') {
+                    keyToFind = ' ';
+                }
+                
+                return document.querySelector(`.key[data-key="${keyToFind}"]`);
+            }
+            
+            // Atualizar display de texto
+            function updateTextOutput(key) {
+                let currentText = textOutput.textContent;
+                
+                // Se for o texto inicial, limpar
+                if (currentText.includes('Pressione as teclas')) {
+                    currentText = '';
+                }
+                
+                // Processar teclas especiais
+                if (key === 'Backspace') {
+                    textOutput.textContent = currentText.slice(0, -1) || 'Pressione as teclas para começar a digitar...';
+                } else if (key === 'Enter') {
+                    textOutput.textContent = currentText + '\n';
+                } else if (key === ' ') {
+                    textOutput.textContent = currentText + ' ';
+                } else if (key.length === 1) {
+                    textOutput.textContent = currentText + key;
+                }
+            }
+            
+            // Handler para teclado físico
+            function handlePhysicalKeyDown(e) {
+                // Evitar comportamento padrão para algumas teclas
+                if (e.key === 'Backspace' || e.key === ' ') {
+                    e.preventDefault();
+                }
+                
+                // Obter a tecla pressionada
+                const key = e.key;
+                const keyElement = getKeyElement(key);
+                
+                // Se a tecla já está pressionada, ignorar (evitar repetição)
+                if (pressedKeys.has(key)) return;
+                
+                // Pressinar visualmente a tecla
+                pressKey(keyElement, key);
+                
+                // Atualizar display de texto
+                updateTextOutput(key);
+            }
+            
+            function handlePhysicalKeyUp(e) {
+                const key = e.key;
+                const keyElement = getKeyElement(key);
+                
+                // Liberar visualmente a tecla
+                releaseKey(keyElement, key);
+            }
+            
+            // Handler para clique/toque nas teclas
+            function handleVirtualKeyClick(e) {
+                // Encontrar a tecla clicada (pode ser o elemento filho)
+                let keyElement = e.target.closest('.key');
+                if (!keyElement) return;
+                
+                // Obter a tecla do atributo data-key
+                const key = keyElement.getAttribute('data-key');
+                
+                // Simular pressionamento
+                pressKey(keyElement, key);
+                
+                // Atualizar display de texto
+                updateTextOutput(key);
+                
+                // Liberar após um tempo (animação)
+                setTimeout(() => {
+                    releaseKey(keyElement, key);
+                }, 150);
+            }
+            
+            // Configurar event listeners para teclado físico
+            document.addEventListener('keydown', handlePhysicalKeyDown);
+            document.addEventListener('keyup', handlePhysicalKeyUp);
+            
+            // Configurar event listeners para teclado virtual
+            keys.forEach(key => {
+                // Clique com mouse
+                key.addEventListener('mousedown', handleVirtualKeyClick);
+                
+                // Toque em dispositivos móveis
+                key.addEventListener('touchstart', (e) => {
+                    e.preventDefault(); // Evitar scroll
+                    handleVirtualKeyClick(e);
+                });
+                
+                // Evitar comportamento padrão de arrastar
+                key.addEventListener('dragstart', (e) => e.preventDefault());
+            });
+            
+            // Configurar botão de limpar texto
+            clearTextButton.addEventListener('click', () => {
+                textOutput.textContent = 'Pressione as teclas para começar a digitar...';
+            });
+            
+            // Configurar controle de volume
+            volumeSlider.addEventListener('input', (e) => {
+                volume = parseInt(e.target.value) / 100;
+                volumeValue.textContent = `${e.target.value}%`;
+            });
+            
+            // Configurar toggle de som
+            soundToggle.addEventListener('click', () => {
+                soundEnabled = !soundEnabled;
+                soundToggle.textContent = soundEnabled ? '🔊 Som Ligado' : '🔇 Som Desligado';
+                soundToggle.classList.toggle('bg-purple-600');
+                soundToggle.classList.toggle('bg-slate-700');
+            });
+            
+            // Configurar toggle de vibração
+            vibrationToggle.addEventListener('click', () => {
+                vibrationEnabled = !vibrationEnabled;
+                vibrationToggle.textContent = vibrationEnabled ? '📳 Vibração Ligada' : '📴 Vibração Desligada';
+                vibrationToggle.classList.toggle('bg-slate-700');
+                vibrationToggle.classList.toggle('bg-purple-600');
+            });
+            
+            // Inicializar Three.js para efeitos 3D sutis
+            function initThreeJS() {
+                const canvas = document.getElementById('three-canvas');
+                
+                // Verificar se o canvas e Three.js estão disponíveis
+                if (!canvas || typeof THREE === 'undefined') {
+                    console.warn('Three.js não disponível, efeitos 3D desabilitados');
+                    return;
+                }
+                
+                // Configurar cena, câmera e renderizador
+                const scene = new THREE.Scene();
+                const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                const renderer = new THREE.WebGLRenderer({ 
+                    canvas, 
+                    alpha: true,
+                    antialias: true 
+                });
+                
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                
+                // Adicionar luzes sutis
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+                scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.3);
+                directionalLight.position.set(1, 1, 1);
+                scene.add(directionalLight);
+                
+                // Adicionar partículas sutis para efeito visual
+                const particlesGeometry = new THREE.BufferGeometry();
+                const particleCount = 200;
+                const posArray = new Float32Array(particleCount * 3);
+                
+                for (let i = 0; i < particleCount * 3; i++) {
+                    posArray[i] = (Math.random() - 0.5) * 20;
+                }
+                
+                particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+                
+                const particlesMaterial = new THREE.PointsMaterial({
+                    size: 0.05,
+                    color: 0x8b5cf6,
+                    transparent: true,
+                    opacity: 0.3
+                });
+                
+                const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+                scene.add(particlesMesh);
+                
+                // Posicionar câmera
+                camera.position.z = 5;
+                
+                // Função de animação
+                function animate() {
+                    requestAnimationFrame(animate);
+                    
+                    // Rotação sutil das partículas
+                    particlesMesh.rotation.y += 0.001;
+                    particlesMesh.rotation.x += 0.0005;
+                    
+                    renderer.render(scene, camera);
+                }
+                
+                animate();
+                
+                // Redimensionar canvas quando a janela for redimensionada
+                window.addEventListener('resize', () => {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+            
+            // Indicador de carregamento
+            setTimeout(() => {
+                console.log('Teclado Virtual pronto para uso!');
+                textOutput.textContent = 'Teclado carregado! Pressione qualquer tecla para começar...';
+                
+                // Pressionar e soltar uma tecla como demonstração
+                const demoKey = document.querySelector('.key[data-key="A"]');
+                if (demoKey) {
+                    setTimeout(() => {
+                        pressKey(demoKey, 'A');
+                        setTimeout(() => releaseKey(demoKey, 'A'), 300);
+                    }, 500);
+                }
+            }, 1000);
+        });
+    </script>
+</body>
+</html>
